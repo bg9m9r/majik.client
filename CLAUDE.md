@@ -358,8 +358,8 @@ Majik.Core.Api / Majik.Core / Majik.Bot   from ../majik.core
   Hand cards are `Tokens.CardHand` (156x218, also the canonical card size); the hovered or
   focused one is raised, upright and `HandFanLayout.HoverScale` larger. A hand card shows a cost
   chip only when its own cost corner is under the next card (`HandTab.CostCovered`). Button
-  labels are the action; the key is a keycap drawn at the right edge (`Ui.Interaction.KeyHint`
-  splits "Pass  ·  Space"); the label never runs into it (#23, `KeycapFit`: the label shrinks to
+  labels are the action; the key is a keycap at the LEFT edge, vertically centred on the face, full-strength ink on a visible fill and border (#147, `Ui.Interaction.KeycapStyle`; `Tokens.FontKeycap` 16, small 14; `Ui.Interaction.KeyHint`
+  splits "Pass  ·  Space"); the label never runs into it (#23, `KeycapFit`: centred on the button when it clears the keycap, else centred in the space right of it, else shrunk to
   `Tokens.FontPrimaryMin`, else the keycap is not drawn; audit rule `keycap-clear`). Combat draws no line across the board in either direction: an
   ember marker at the defending plate and "Taking (up to) N" on it; with nothing able to block,
   the hint says what happens ("Goblin Guide deals 2 to you"). Land rows take the spare height

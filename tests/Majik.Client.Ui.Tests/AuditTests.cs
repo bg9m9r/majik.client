@@ -275,6 +275,17 @@ public class LayoutAuditRulesTests
         Check(cap, label with { Rect = new Box(1100, 776, 220, 32) }).Should().BeEmpty();
     }
 
+    // #147: the keycap is at the button's left edge; the label runs into it from the right.
+    [Fact]
+    public void ButtonLabel_IntoALeftKeycap_IsAHardFinding()
+    {
+        var cap = new AuditNode("cluster/Primary/Keycap", AuditRole.Other, new Box(1034, 780, 64, 26)) { Area = LayoutAuditRules.KeycapArea, Text = "Space" };
+        var label = new AuditNode("cluster/Primary#label", AuditRole.Other, new Box(1080, 776, 220, 32)) { Area = LayoutAuditRules.ButtonLabelArea, Text = "Pay automatically" };
+
+        Check(cap, label).Should().ContainSingle(f => f.Rule == LayoutAuditRules.KeycapClear);
+        Check(cap, label with { Rect = new Box(1108, 776, 220, 32) }).Should().BeEmpty();
+    }
+
     // #38: on the board a card's badge (plaque, count, counters, tag, tap mark) never covers another
     // card's badge or name bar, unless both are in one pile or one overlapping row.
     [Fact]

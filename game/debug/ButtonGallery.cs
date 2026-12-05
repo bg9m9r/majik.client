@@ -25,10 +25,12 @@ public partial class ButtonGallery : Control
         new("primary 64", V.Primary, new(260, 64), "Play again"),
         new("modal primary", V.Primary, new(200, 56), "Confirm"),
         new("combat", V.Attack, new(300, Tokens.PrimaryHeight), "Attack", "Space"),
-        new("block", V.Block, new(300, Tokens.PrimaryHeight), "Block"),
+        new("block", V.Block, new(300, Tokens.PrimaryHeight), "Block", "Space"),
         new("secondary", V.Secondary, new(200, 52), "Change decks"),
+        new("secondary + key", V.Secondary, new(200, 52), "Cancel", "Esc"),
         new("destructive", V.Destructive, new(130, Tokens.PillHeight), "Concede"),
         new("small (default)", null, new(130, Tokens.PillHeight), "Cancel"),
+        new("small + key", null, new(130, Tokens.PillHeight), "Cancel", "Esc"),
         new("off", V.Off, new(240, 52), "Deck builder · later"),
         new("tile", V.Tile, new(280, 72), "Burn", Toggles: true),
         new("toggle", V.Chip, new(160, Tokens.PillHeight), "Full control", Toggles: true, Part: 1),
@@ -73,7 +75,7 @@ public partial class ButtonGallery : Control
                 b.CustomMinimumSize = v.Size * SwatchScale(v);
                 b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
                 b.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-                if (v.Key != null) b.AddChild(new Table.Keycap { Key = v.Key });
+                if (v.Key != null) b.AddChild(new Table.Keycap { Key = v.Key, Small = v.Size.Y <= 52 });
                 grid.AddChild(b);
                 _swatches.Add((v, s, b));
             }
@@ -87,7 +89,7 @@ public partial class ButtonGallery : Control
     }
 
     // The grid fits 1280x720 when the big variants are drawn a little smaller.
-    private static float SwatchScale(Variant v) => v.Type is V.Primary or V.Attack or V.Block || v.Size.X >= 240 ? 0.6f : 1f;
+    private static float SwatchScale(Variant v) => v.Key != null ? 1f : v.Type is V.Primary or V.Attack or V.Block || v.Size.X >= 240 ? 0.6f : 1f;
 
     private void Force()
     {

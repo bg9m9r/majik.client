@@ -145,7 +145,7 @@ public static class LayoutAudit
                 var text = font.GetStringSize(capped.Text, HorizontalAlignment.Left, -1, capped.GetThemeFontSize("font_size"));
                 var bb = BoxOf(capped);
                 o.Add(new AuditNode(PathOf(capped) + "#label", AuditRole.Other,
-                    new Box(bb.X + (bb.Width - text.X) / 2, bb.Y + (bb.Height - text.Y) / 2, text.X, text.Y))
+                    new Box(bb.X + (bb.Width - text.X) / 2 + keycap.LabelShift, bb.Y + (bb.Height - text.Y) / 2, text.X, text.Y))
                     { Area = LayoutAuditRules.ButtonLabelArea, Text = capped.Text, InModal = ctx.InModal });
             }
             // #38: a board card's badges and (upright) name bar, for the badge-apart rule.

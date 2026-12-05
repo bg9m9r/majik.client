@@ -357,12 +357,12 @@ public static class Tokens
     public const int UprightNameSize = 13;       // a tapped card's upright name, before it shrinks to fit
     public const float CountPillMaxScale = 2.2f; // the "×2" pill keeps its readable size (13 px, as in the mockup) on any card
 
-    // ── Keycaps on buttons ("Space", "Esc"): secondary to the action words ──
-    public const int FontKeycap = 13;
-    public const int FontKeycapSmall = 12;
-    public const int KeycapInset = 34; // clear of the primary button's painted rim
+    // ── Keycaps on buttons ("Space", "Esc"): at the LEFT edge, full-strength and filled (#147) ──
+    public const int FontKeycap = 16;
+    public const int FontKeycapSmall = 14;
+    public const int KeycapInset = 34; // from the left edge: clear of the primary button's painted rim
     public const int KeycapInsetSmall = 10;
-    public static readonly Vector2 KeycapPad = new(7, 3);
+    public static readonly Vector2 KeycapPad = new(9, 3);
     public const int KeycapGap = 10;        // the least space between a label and its keycap (#23)
     public const int FontPrimaryMin = 20;   // the primary label shrinks to this before the keycap goes
     public static Vector2 CardPreview { get; private set; } = new(220, 307);

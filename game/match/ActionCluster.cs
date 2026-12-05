@@ -234,15 +234,20 @@ public partial class ActionCluster : VBoxContainer
     }
 }
 
-/// <summary>A small keycap ("Space", "Esc") at the right edge of its button, in Inter, in the
-/// button's own text colour: secondary to the action words. The button's label never runs into
-/// it (#23, <see cref="Majik.Client.Ui.Interaction.KeycapFit"/>): the label shrinks to a floor, else
-/// the keycap is not drawn.</summary>
+/// <summary>A keycap ("Space", "Esc") at the LEFT edge of its button, vertically centred on the
+/// face (#147): the key in the button's own text colour at full strength on a visible fill and
+/// border (<see cref="Majik.Client.Ui.Interaction.KeycapStyle"/>). The button's label never runs into
+/// it (#23, <see cref="Majik.Client.Ui.Interaction.KeycapFit"/>): the label stays centred on the
+/// button when that clears the keycap, else it is centred in the space right of the keycap, else it
+/// shrinks to a floor, else the keycap is not drawn.</summary>
 public partial class Keycap : Control
 {
+    private static readonly string[] States = ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"];
+
     private string? _key;
     private bool _dropped;
     private string _fittedFor = "";
+    private float _labelShift;
 
     public string? Key
     {
@@ -256,6 +261,9 @@ public partial class Keycap : Control
     }
 
     public bool Small { get; init; }
+
+    /// <summary>How far right of the button's centre the label's centre is (audit).</summary>
+    public float LabelShift => _dropped || _key == null ? 0 : _labelShift;
 
     public Keycap()
     {
@@ -288,14 +296,26 @@ public partial class Keycap : Control
         return new Vector2(text.X + Tokens.KeycapPad.X * 2, text.Y + Tokens.KeycapPad.Y * 2);
     }
 
+    // The keycap is centred on the button's face (the label's line), not on the hit area.
+    private float CentreY()
+    {
+        if (GetParent() is Button b && b.GetThemeStylebox("normal") is ButtonBox box)
+        {
+            var g = Majik.Client.Ui.Paint.ButtonSkin.Geometry(box.Look, Majik.Client.Ui.Paint.ButtonState.Rest, Size.X, Size.Y, 1);
+            return (g.Face.Y + g.Outer.Y + g.Outer.H - g.LipHeight) / 2;
+        }
+        return Size.Y / 2;
+    }
+
+    private Rect2 Placed(Vector2 box) => new(new Vector2(_inset, CentreY() - box.Y / 2), box);
+
     /// <summary>Where the keycap is drawn, in the button's coordinates (null when not drawn): audit.</summary>
     public Rect2? CapRect
     {
         get
         {
             if (_key == null || _dropped || !IsVisibleInTree()) return null;
-            var box = CapSize(GetThemeDefaultFont());
-            return new Rect2(new Vector2(Size.X - box.X - _inset, (Size.Y - box.Y) / 2), box);
+            return Placed(CapSize(GetThemeDefaultFont()));
         }
     }
 
@@ -304,18 +324,41 @@ public partial class Keycap : Control
         if (GetParent() is not Button button || !IsInsideTree()) return;
         _fittedFor = button.Text + "|" + button.Size.X;
         button.RemoveThemeFontSizeOverride("font_size");
+        foreach (var state in States) button.RemoveThemeStyleboxOverride(state);
         _dropped = false;
+        _labelShift = 0;
         if (_key != null && button.Text.Length > 0 && Size.X > 0)
         {
             var font = button.GetThemeFont("font");
             var size = button.GetThemeFontSize("font_size");
             var label = font.GetStringSize(button.Text, HorizontalAlignment.Left, -1, size).X;
             var floor = Small ? Tokens.FontBodyMin : Tokens.FontPrimaryMin;
-            var fit = Majik.Client.Ui.Interaction.KeycapFit.Choose(Size.X, label, CapSize(GetThemeDefaultFont()).X, _inset, Tokens.KeycapGap, size, floor);
+            var pad = Math.Max(_inset, button.GetThemeStylebox("normal").ContentMarginRight);
+            var fit = Majik.Client.Ui.Interaction.KeycapFit.Choose(Size.X, label, CapSize(GetThemeDefaultFont()).X, _inset, Tokens.KeycapGap, size, floor, pad);
             if (fit.FontSize != size) button.AddThemeFontSizeOverride("font_size", fit.FontSize);
             _dropped = !fit.ShowKeycap;
+            _labelShift = fit.LabelShift;
+            if (_labelShift != 0) ShiftLabel(button, _labelShift);
         }
         QueueRedraw();
+    }
+
+    // Godot centres a button's text in its content rect: widening the left margin by twice the
+    // shift moves the label's centre by the shift (each state's box is copied, never the theme's).
+    private static void ShiftLabel(Button button, float shift)
+    {
+        foreach (var state in States)
+        {
+            if (button.GetThemeStylebox(state) is not ButtonBox box) continue;
+            var copy = new ButtonBox(box.Look, box.State, box.Name, box.Focus)
+            {
+                ContentMarginLeft = box.ContentMarginLeft + 2 * shift,
+                ContentMarginRight = box.ContentMarginRight,
+                ContentMarginTop = box.ContentMarginTop,
+                ContentMarginBottom = box.ContentMarginBottom,
+            };
+            button.AddThemeStyleboxOverride(state, copy);
+        }
     }
 
     public override void _Draw()
@@ -324,16 +367,21 @@ public partial class Keycap : Control
         var font = GetThemeDefaultFont();
         var size = Small ? Tokens.FontKeycapSmall : Tokens.FontKeycap;
         var ink = button.GetThemeColor(button.Disabled ? "font_disabled_color" : "font_color");
-        var pad = Tokens.KeycapPad;
-        var box = CapSize(font);
-        var at = new Vector2(Size.X - box.X - _inset, (Size.Y - box.Y) / 2);
+        Majik.Client.Ui.Audit.Rgba? faceTop = null;
+        if (button.GetThemeStylebox("normal") is ButtonBox { Look.Face: Majik.Client.Ui.Paint.LinearFill { Stops.Count: > 0 } lin })
+            faceTop = new(lin.Stops[0].Colour.R, lin.Stops[0].Colour.G, lin.Stops[0].Colour.B);
+        var look = Majik.Client.Ui.Interaction.KeycapStyle.For(ToAudit(ink), faceTop, button.Disabled);
+        var rect = Placed(CapSize(font));
         var cap = new StyleBoxFlat
         {
-            BgColor = new Color(ink, 0.08f), BorderColor = new Color(ink, 0.45f),
+            BgColor = ToColor(look.Fill), BorderColor = ToColor(look.Border),
             CornerRadiusTopLeft = 5, CornerRadiusTopRight = 5, CornerRadiusBottomLeft = 5, CornerRadiusBottomRight = 5,
             BorderWidthLeft = 1, BorderWidthTop = 1, BorderWidthRight = 1, BorderWidthBottom = 2,
         };
-        DrawStyleBox(cap, new Rect2(at, box));
-        DrawString(font, at + new Vector2(pad.X, pad.Y + font.GetAscent(size)), _key, HorizontalAlignment.Left, -1, size, new Color(ink, 0.8f));
+        DrawStyleBox(cap, rect);
+        DrawString(font, rect.Position + new Vector2(Tokens.KeycapPad.X, Tokens.KeycapPad.Y + font.GetAscent(size)), _key, HorizontalAlignment.Left, -1, size, ToColor(look.Text));
     }
+
+    private static Majik.Client.Ui.Audit.Rgba ToAudit(Color c) => new(c.R, c.G, c.B, c.A);
+    private static Color ToColor(Majik.Client.Ui.Audit.Rgba c) => new(c.R, c.G, c.B, c.A);
 }

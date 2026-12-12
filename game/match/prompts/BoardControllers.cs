@@ -374,12 +374,15 @@ public sealed class AttackersController(MatchScreen screen, AttackersPrompt prom
                 : "Click a glowing creature to send it in. Click again to pull it back.";
         var problem = _plan.Problem;
         var reason = problem == null ? null : $"[color=#{Tokens.Danger.ToHtml(false)}]{CombatCopy.Reason(problem, NameOf)}[/color]";
-        Cluster.Set(prompt.EligibleAttackerIds.Count == 0 ? "No creature can attack" : "Choose your attackers", hint, reason);
+        var reviewing = prompt.Proposal != null;
+        var title = reviewing ? "Review your attack" : prompt.EligibleAttackerIds.Count == 0 ? "No creature can attack" : "Choose your attackers";
+        Cluster.Set(title, hint, reason);
         var n = _plan.Attackers.Count;
         Cluster.SetPrimary(n == 0 ? "No attacks  ·  Space" : $"Attack with {n}  ·  Space",
             problem == null ? () => Submit(_plan.Command()) : null, n == 0 ? V.Primary : V.Attack);
         Cluster.SetSecondary(
-            new SecondaryAction("Attack with all", () => { _plan.All(); Changed(); }, prompt.EligibleAttackerIds.Count > 0),
+            reviewing ? new SecondaryAction("Restore proposal", () => { _plan.RestoreProposal(); Changed(); })
+                : new SecondaryAction("Attack with all", () => { _plan.All(); Changed(); }, prompt.EligibleAttackerIds.Count > 0),
             new SecondaryAction("Clear  ·  Esc", () => { _plan.Clear(); Changed(); }, n > 0));
         if (problem == null) Cluster.Primary.CallDeferred(Control.MethodName.GrabFocus);
     }
@@ -477,11 +480,16 @@ public sealed class BlockersController(MatchScreen screen, BlockersPrompt prompt
         // Engine #3702: the button stays disabled, with the reason, until the blocks are legal.
         var problem = _plan.Problem;
         if (problem != null) lines.Insert(0, $"[color=#{Tokens.Danger.ToHtml(false)}]{CombatCopy.Reason(problem, NameOf)}[/color]");
-        Cluster.Set(_plan.Eligible.Count == 0 ? "No creature can block" : "Choose your blockers", hint, string.Join("\n", lines));
-        var n = _plan.Blocks.Count;
+        var reviewing = prompt.Proposal != null;
+        var title = reviewing ? "Review your blocks" : _plan.Eligible.Count == 0 ? "No creature can block" : "Choose your blockers";
+        Cluster.Set(title, hint, string.Join("\n", lines));
+        var n = _plan.Blocks.Select(b => b.Blocker).Distinct().Count();
         Cluster.SetPrimary(n == 0 ? "No blocks  ·  Space" : $"Block with {n}  ·  Space", problem == null ? () => Submit(_plan.Command()) : null,
             n == 0 ? V.Primary : V.Block);
-        Cluster.SetSecondary(new SecondaryAction("Clear blocks  ·  Esc", () => { _plan.Clear(); Changed(); }, n > 0 || _plan.Armed != null));
+        var clear = new SecondaryAction("Clear blocks  ·  Esc", () => { _plan.Clear(); Changed(); }, n > 0 || _plan.Armed != null);
+        Cluster.SetSecondary(reviewing
+            ? [new SecondaryAction("Restore proposal", () => { _plan.RestoreProposal(); Changed(); }), clear]
+            : [clear]);
         if (problem == null) Cluster.Primary.CallDeferred(Control.MethodName.GrabFocus);
     }
 

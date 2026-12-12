@@ -110,6 +110,30 @@ public class EngineAdoptionTests
     // ── Blocks ────────────────────────────────────────────────────────────
 
     [Fact]
+    public void DeclarationReview_PreservesOrderedPairsWhenASeparateBlockerIsEdited()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var multi = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        BlockerDeclarationDto[] proposal = [new(multi, second), new(other, second), new(multi, first)];
+        var raw = Make.Dto(nameof(DeclareBlockersCommand)) with
+        {
+            AttackerIds = [first, second],
+            EligibleBlockerIds = [multi, other],
+            BlockOptions = [new(multi, [first, second], false, MaxAttackers: 2), new(other, [first, second], false)],
+            ProposedBlockers = proposal,
+            Notice = "CR 509.1f: the cost was not paid.",
+        };
+        var plan = new BlockPlan(Assert.IsType<BlockersPrompt>(PromptClassifier.Classify(raw)));
+        Assert.IsType<DeclareBlockersCommand>(plan.Command()).Blockers.Should().Equal(proposal);
+        plan.Click(other).Should().BeTrue();
+        plan.Click(other).Should().BeTrue();
+        plan.Click(first).Should().BeTrue();
+        Assert.IsType<DeclareBlockersCommand>(plan.Command()).Blockers.Should().Equal(proposal[0], proposal[2], new(other, first));
+    }
+
+    [Fact]
     public void Blocks_ComeOnlyFromBlockOptions()
     {
         // Serra Angel flies: Grizzly Bears may block only the Neonate (engine #3702).

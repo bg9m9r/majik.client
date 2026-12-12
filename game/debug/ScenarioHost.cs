@@ -12,6 +12,7 @@ using Majik.Client.Game.Table.Prompts;
 using Majik.Client.Presentation.Match;
 using Majik.Client.Presentation.Prompts;
 using Majik.Client.Session;
+using Majik.Client.Session.Scripting;
 using Majik.Client.Ui.Board;
 using Majik.Client.Ui.Layout;
 using Majik.Client.Ui.Scenario;
@@ -207,6 +208,7 @@ public partial class ScenarioHost : Node
         "decks" => Decks(op),
         "type" => Type(op),
         "drive-damage-division" => DriveDamageDivision(op),
+        "drive-declaration-review" => DriveDeclarationReview(op),
         "texts" => Ok(Texts()),
         "refuse-next" => RefuseNext(op),
         "search-again" => SearchAgain(),
@@ -312,15 +314,26 @@ public partial class ScenarioHost : Node
         var deck = (string?)op.Req["deck"] ?? "Prowess";
         var bot = (string?)op.Req["bot"] ?? "Burn";
         var seed = (int?)op.Req["seed"] ?? 1;
+        var position = (string?)op.Req["position"];
         _commands.Clear();
         _actions.Clear();
-        if ((string?)op.Req["position"] == "commander")
+        if (position == "commander")
         {
             // A real game from a set starting position (#187).
             var (session, options) = Majik.Client.Session.Scripting.CommanderPosition.Start(seed);
             SessionHost.Instance.Attach(session, options);
             _demoAttached = false;
             Remember(_actions, $"start the Commander position, seed {seed}");
+            return Ok();
+        }
+        if (position is "declaration-review" or "block-review")
+        {
+            var (session, options) = position == "block-review"
+                ? DeclarationReviewPosition.StartBlocks(seed)
+                : DeclarationReviewPosition.Start(seed);
+            SessionHost.Instance.Attach(session, options);
+            _demoAttached = false;
+            Remember(_actions, $"start the declaration review position, seed {seed}");
             return Ok();
         }
         SessionHost.Instance.StartLocalGame(new LocalGameOptions("You", deck, bot, seed));
@@ -388,17 +401,42 @@ public partial class ScenarioHost : Node
                 return Fail("no damage division prompt");
             var target = (int?)op.Req["recipient"] ?? 0;
             if (target < 0 || target >= prompt.Targets.Count) return Fail("recipient index is outside the prompt");
-            var input = (string?)op.Req["input"] == "keyboard" ? DriveInput.Keyboard : DriveInput.Mouse;
-            op.Driver = new UiDriver(input, _ => null) { Strict = true };
-            AddChild(op.Driver);
             var allocations = prompt.Targets.Select((t, i) =>
                 new DamageDivisionAllocationDto(t.TargetId, i == target ? prompt.TotalDamage : 0)).ToArray();
-            op.Driver.Drive(match, match.Vm, prompt, new ChooseDamageDivisionCommand(allocations), "scenario");
+            StartDriver(op, match, prompt, new ChooseDamageDivisionCommand(allocations));
             return null;
         }
-        if (op.Driver.Busy) return null;
-        op.Driver.QueueFree();
-        return op.Driver.Failures.FirstOrDefault() is { } failure ? Fail(failure.Reason) : Ok();
+        return FinishDriver(op.Driver);
+    }
+
+    private JsonObject? DriveDeclarationReview(Op op)
+    {
+        if (op.Driver == null)
+        {
+            if (Match is not { } match || match.Vm.CurrentPrompt is not
+                (AttackersPrompt { Proposal: not null } or BlockersPrompt { Proposal: not null }) ||
+                SessionHost.Instance.Session?.GetState() is not { } state)
+                return Fail("no declaration review prompt");
+            var prompt = match.Vm.CurrentPrompt;
+            StartDriver(op, match, prompt, new SimplePromptAnswerer(AnswerPolicy.Passive).Answer(prompt.Raw, state));
+            return null;
+        }
+        return FinishDriver(op.Driver);
+    }
+
+    private void StartDriver(Op op, MatchScreen match, PromptModel prompt, GameCommand command)
+    {
+        var input = (string?)op.Req["input"] == "keyboard" ? DriveInput.Keyboard : DriveInput.Mouse;
+        op.Driver = new UiDriver(input, _ => null) { Strict = true };
+        AddChild(op.Driver);
+        op.Driver.Drive(match, match.Vm, prompt, command, "scenario");
+    }
+
+    private JsonObject? FinishDriver(UiDriver driver)
+    {
+        if (driver.Busy) return null;
+        driver.QueueFree();
+        return driver.Failures.FirstOrDefault() is { } failure ? Fail(failure.Reason) : Ok();
     }
 
     // ── Reading the screen ────────────────────────────────────────────────

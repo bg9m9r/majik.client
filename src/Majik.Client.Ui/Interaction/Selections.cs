@@ -91,6 +91,7 @@ public sealed class AttackPlan
         _prompt = prompt ?? throw new ArgumentNullException(nameof(prompt));
         Eligible = prompt.EligibleAttackerIds;
         DefendingPlayerId = defendingPlayerId;
+        if (prompt.Proposal != null) RestoreProposal();
     }
 
     public IReadOnlyList<Guid> Eligible { get; }
@@ -176,13 +177,25 @@ public sealed class AttackPlan
         Armed = null;
     }
 
+    public void RestoreProposal()
+    {
+        if (_prompt.Proposal is not { } proposal) return;
+        Clear();
+        foreach (var pair in proposal)
+        {
+            _attackers.Add(pair.AttackerInstanceId);
+            _at.Add(pair.AttackerInstanceId, pair.DefenderId);
+        }
+    }
+
     /// <summary>The declaration as it stands.</summary>
     public IReadOnlyList<AttackerDeclarationDto> Declarations => _attackers.Select(a => new AttackerDeclarationDto(a, _at[a])).ToList();
 
-    /// <summary>Why the engine would refuse this declaration, read from the prompt's fields
-    /// (engine #3702); null when they find nothing wrong.</summary>
+    /// <summary>A problem found by the normal editor's precheck (engine #3702).
+    /// During review the engine judges edits and returns its specific refusal.</summary>
     public Majik.Client.Session.Prompts.CombatProblem? Problem =>
-        Majik.Client.Session.Prompts.CombatChecks.Attack(_prompt.Options, _prompt.RequirementsToObey, Declarations);
+        _prompt.Proposal != null ? null
+            : Majik.Client.Session.Prompts.CombatChecks.Attack(_prompt.Options, _prompt.RequirementsToObey, Declarations);
 
     /// <summary>The creatures flagged "attacks each combat if able" (CR 508.1d).</summary>
     public bool MustAttack(Guid id) => _prompt.OptionFor(id)?.MustAttack == true;
@@ -200,8 +213,7 @@ public sealed class AttackPlan
 /// Clicking an assigned blocker again removes its block.</summary>
 public sealed class BlockPlan
 {
-    private readonly Dictionary<Guid, Guid> _blocks = new();
-    private readonly List<Guid> _order = new();
+    private readonly List<BlockerDeclarationDto> _blocks = new();
     private readonly BlockersPrompt _prompt;
 
     public BlockPlan(BlockersPrompt prompt)
@@ -209,6 +221,7 @@ public sealed class BlockPlan
         _prompt = prompt ?? throw new ArgumentNullException(nameof(prompt));
         Eligible = prompt.Blockers;
         Attackers = prompt.AttackerIds;
+        if (prompt.Proposal != null) RestoreProposal();
     }
 
     /// <summary>The creatures that can block something now.</summary>
@@ -220,31 +233,32 @@ public sealed class BlockPlan
     public bool CanAssign(Guid attacker) => Armed is Guid b && _prompt.CanBlock(b, attacker);
 
     /// <summary>The blockers assigned to <paramref name="attacker"/>.</summary>
-    public int BlockersOn(Guid attacker) => _blocks.Values.Count(a => a == attacker);
+    public int BlockersOn(Guid attacker) => _blocks.Count(p => p.AttackerInstanceId == attacker);
 
-    /// <summary>Why the engine would refuse this declaration, read from the prompt's fields
-    /// (engine #3702); null when they find nothing wrong.</summary>
+    /// <summary>A problem found by the normal editor's precheck (engine #3702).
+    /// During review the engine judges edits and returns its specific refusal.</summary>
     public Majik.Client.Session.Prompts.CombatProblem? Problem =>
-        Majik.Client.Session.Prompts.CombatChecks.Block(_prompt.Options, _prompt.Rules, _prompt.RequirementsToObey, _order.Select(b => new BlockerDeclarationDto(b, _blocks[b])).ToList());
+        _prompt.Proposal != null ? null
+            : Majik.Client.Session.Prompts.CombatChecks.Block(_prompt.Options, _prompt.Rules, _prompt.RequirementsToObey, _blocks);
 
     /// <summary>The blocker waiting for its attacker, if any.</summary>
     public Guid? Armed { get; private set; }
 
     /// <summary>Blocker → attacker, in the order they were assigned.</summary>
-    public IReadOnlyList<(Guid Blocker, Guid Attacker)> Blocks => _order.Select(b => (b, _blocks[b])).ToList();
+    public IReadOnlyList<(Guid Blocker, Guid Attacker)> Blocks =>
+        _blocks.Select(p => (p.BlockerInstanceId, p.AttackerInstanceId)).ToList();
 
-    public Guid? AttackerOf(Guid blocker) => _blocks.TryGetValue(blocker, out var a) ? a : null;
+    public Guid? AttackerOf(Guid blocker) => _blocks.Find(p => p.BlockerInstanceId == blocker)?.AttackerInstanceId;
 
-    public bool IsBlocked(Guid attacker) => _blocks.ContainsValue(attacker);
+    public bool IsBlocked(Guid attacker) => _blocks.Exists(p => p.AttackerInstanceId == attacker);
 
     /// <summary>Handle a click on a creature. Returns false when the click means nothing here.</summary>
     public bool Click(Guid id)
     {
         if (Eligible.Contains(id))
         {
-            if (_blocks.Remove(id))
+            if (_blocks.RemoveAll(p => p.BlockerInstanceId == id) > 0)
             {
-                _order.Remove(id);
                 Armed = null;
                 return true;
             }
@@ -253,9 +267,7 @@ public sealed class BlockPlan
         }
         if (Attackers.Contains(id) && Armed is Guid blocker && _prompt.CanBlock(blocker, id))
         {
-            _blocks[blocker] = id;
-            _order.Remove(blocker);
-            _order.Add(blocker);
+            _blocks.Add(new BlockerDeclarationDto(blocker, id));
             Armed = null;
             return true;
         }
@@ -265,14 +277,18 @@ public sealed class BlockPlan
     public void Clear()
     {
         _blocks.Clear();
-        _order.Clear();
         Armed = null;
     }
 
-    /// <summary>Blockers in assignment order (several on one attacker keep that order, CR 509.2).</summary>
-    public GameCommand Command() => _order.Count == 0
-        ? Intents.NoBlock()
-        : Intents.Block(_order.Select(b => new BlockerDeclarationDto(b, _blocks[b])));
+    public void RestoreProposal()
+    {
+        if (_prompt.Proposal is not { } proposal) return;
+        Clear();
+        _blocks.AddRange(proposal);
+    }
+
+    /// <summary>Blocker–attacker pairs in assignment order.</summary>
+    public GameCommand Command() => Intents.Block(_blocks);
 }
 
 /// <summary>Picking between <see cref="Min"/> and <see cref="Max"/> of the offered ids, in click order.

@@ -257,6 +257,11 @@ public partial class UiDriver : Node
                 yield return new Step("Cancel", () => (Control?)_match!.Cluster.Secondary.FirstOrDefault(b => b.Text.StartsWith("Cancel", StringComparison.Ordinal)) ?? ByTag("cancel-cast"), Key: Key.Escape);
                 break;
             case DeclareAttackersCommand a:
+                if (prompt is AttackersPrompt { Proposal: { } attacks } && attacks.SequenceEqual(a.Attackers))
+                {
+                    yield return primary;
+                    break;
+                }
                 foreach (var d in a.Attackers)
                 {
                     yield return CardOrTile(d.AttackerInstanceId);
@@ -269,6 +274,11 @@ public partial class UiDriver : Node
                 yield return primary;
                 break;
             case DeclareBlockersCommand b:
+                if (prompt is BlockersPrompt { Proposal: { } blocks } && blocks.SequenceEqual(b.Blockers))
+                {
+                    yield return primary;
+                    break;
+                }
                 foreach (var d in b.Blockers)
                 {
                     yield return CardOrTile(d.BlockerInstanceId);

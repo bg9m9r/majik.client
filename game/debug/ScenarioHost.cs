@@ -323,6 +323,14 @@ public partial class ScenarioHost : Node
             Remember(_actions, $"start the Commander position, seed {seed}");
             return Ok();
         }
+        if ((string?)op.Req["position"] == "declaration-review")
+        {
+            var (session, options) = Majik.Client.Session.Scripting.DeclarationReviewPosition.Start(seed);
+            SessionHost.Instance.Attach(session, options);
+            _demoAttached = false;
+            Remember(_actions, $"start the declaration review position, seed {seed}");
+            return Ok();
+        }
         SessionHost.Instance.StartLocalGame(new LocalGameOptions("You", deck, bot, seed));
         Remember(_actions, $"start {deck} vs {bot} seed {seed}");
         return Ok();

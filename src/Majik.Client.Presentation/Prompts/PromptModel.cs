@@ -1,3 +1,4 @@
+using Majik.Core.Api.Commands;
 using Majik.Core.Api.Dtos;
 
 namespace Majik.Client.Presentation.Prompts;
@@ -207,6 +208,8 @@ public sealed record AttackersPrompt(PromptDto Raw, IReadOnlyList<Guid> Eligible
 {
     public override string Text => EligibleAttackerIds.Count == 0 ? "No creature can attack" : "Declare attackers";
 
+    public IReadOnlyList<AttackerDeclarationDto>? Proposal => Raw.ProposedAttackers;
+
     /// <summary>Engine #3702 (CR 508.1): per attacker, what it may attack (players and
     /// planeswalkers), whether it must attack and whether it can't attack alone. Null from an
     /// engine that sends none (then every attacker attacks the defending player the prompt's controller names).</summary>
@@ -223,6 +226,8 @@ public sealed record AttackersPrompt(PromptDto Raw, IReadOnlyList<Guid> Eligible
 public sealed record BlockersPrompt(PromptDto Raw, IReadOnlyList<Guid> AttackerIds, IReadOnlyList<Guid> EligibleBlockerIds) : PromptModel(Raw)
 {
     public override string Text => Blockers.Count == 0 ? "No creature can block" : "Declare blockers";
+
+    public IReadOnlyList<BlockerDeclarationDto>? Proposal => Raw.ProposedBlockers;
 
     /// <summary>Engine #3702 (CR 509.1a-b): per blocker that can block something, the attackers it
     /// may legally block. A client draws blocks only from these. Null from an older engine.</summary>

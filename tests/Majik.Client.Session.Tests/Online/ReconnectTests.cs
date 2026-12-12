@@ -1,3 +1,5 @@
+using Majik.Client.Presentation.Match;
+using Majik.Client.Ui.Interaction;
 using Majik.Client.Session.Online;
 using Majik.Client.Session.Scripting;
 using Microsoft.Extensions.Time.Testing;
@@ -65,6 +67,46 @@ public sealed class ReconnectTests
         var bob = await TwoSeatGame.PlaySeatAsync(host.SessionFor(Seat.Bob), new SimplePromptAnswerer(AnswerPolicy.Active));
         await a;
         return bob;
+    }
+
+    [Fact]
+    public async Task DeclarationReview_SurvivesGrace_AndAResentAnswerIsAppliedOnce()
+    {
+        await using var host = GameHost.Start(
+            new GameHostOptions([new SeatOptions("Alice", "Burn"), new SeatOptions("Bob", "Burn")],
+                5584, FirstSeat: Seat.Bob, MaxTurns: 2), DeclarationReviewPosition.Hooks(Seat.Bob));
+        var time = new FakeTimeProvider();
+        var grace = TimeSpan.FromSeconds(90);
+        await using var rig = new Rig(host, time, grace);
+        var alice = TwoSeatGame.PlaySeatAsync(host.SessionFor(Seat.Alice), new SimplePromptAnswerer(AnswerPolicy.Passive));
+        var (prompt, defender) = await DeclarationReviewTests.ReachReview(rig.Guest);
+        var plan = new AttackPlan(prompt, defender);
+        plan.Declarations.Should().Equal(prompt.Raw.ProposedAttackers!);
+        prompt.Notice.Should().Contain("was not paid");
+
+        rig.Reachable = false;
+        rig.Current.CutNow();
+        await Eventually.True(() => rig.Forwarder.State == ConnectionState.Reconnecting && rig.Guest.State == ConnectionState.Reconnecting);
+        rig.Forwarder.GraceEndsAt.Should().Be(time.GetUtcNow() + grace);
+        var invalidEdit = rig.Guest.SubmitAsync(Intents.NoAttack());
+        invalidEdit.IsCompleted.Should().BeFalse("the guest is within grace");
+        rig.Reachable = true;
+        await Eventually.True(() => { time.Advance(TimeSpan.FromMilliseconds(50)); return rig.Guest.State == ConnectionState.Connected; });
+        (await invalidEdit.WaitAsync(TimeSpan.FromSeconds(5))).RejectionReason.Should().Contain("508.1d");
+
+        var deliveries = 0;
+        rig.Forwarder.AfterApply = () =>
+        {
+            if (Interlocked.Increment(ref deliveries) == 1) rig.Current.CutNow();
+            return Task.CompletedTask;
+        };
+        var answer = rig.Guest.SubmitAsync(plan.Command());
+        await Eventually.True(() => { time.Advance(TimeSpan.FromMilliseconds(50)); return answer.IsCompleted; }, "the guest resends and gets the cached result");
+        (await answer).Accepted.Should().BeTrue();
+        deliveries.Should().Be(2);
+        rig.Resumes.Should().Be(2);
+        await rig.Guest.ConcedeAsync();
+        (await alice).Events.Should().ContainSingle(e => e == "CreatureAttacksEvent|Juggernaut");
     }
 
     [Fact]

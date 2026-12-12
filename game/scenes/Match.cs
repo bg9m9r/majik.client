@@ -962,11 +962,18 @@ public partial class Match : Control
         CallDeferred(MethodName.UpdateInlay);
     }
 
-    /// <summary>The last refusal with ids replaced by the names on screen, or null.</summary>
-    /// <summary>Also the prompt's notice when there is no refusal: why the player's last cast was
-    /// taken back (CR 732.1), shown where a refusal shows.</summary>
-    public string? Rejection => Majik.Client.Ui.Interaction.RejectionText.For(Vm.LastRejection, NameOf)
-        ?? Majik.Client.Ui.Interaction.RejectionText.Notice(Vm.CurrentPrompt?.Notice, NameOf);
+    /// <summary>The engine's refusal or reversal notice, with ids replaced by names.
+    /// A declaration under review keeps its original notice alongside any edit error.</summary>
+    public string? Rejection
+    {
+        get
+        {
+            var error = RejectionText.For(Vm.LastRejection, NameOf);
+            var notice = RejectionText.Notice(Vm.CurrentPrompt?.Notice, NameOf);
+            var reviewing = Vm.CurrentPrompt is AttackersPrompt { Proposal: not null } or BlockersPrompt { Proposal: not null };
+            return reviewing && error != null && notice != null ? $"{error}\n{notice}" : error ?? notice;
+        }
+    }
 
     private string? NameOf(Guid id)
     {

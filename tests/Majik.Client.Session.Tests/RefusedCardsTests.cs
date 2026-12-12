@@ -16,13 +16,13 @@ public sealed class RefusedCardsTests
     [Fact]
     public void TheDeckCheck_NamesWhatEachRefusedCardIsMissing_InPlainWords()
     {
-        var refused = DeckSupport.Unsupported(["Ragavan, Nimble Pilferer", "Lightning Bolt", "Mountain", "Utopia Sprawl",
+        var refused = DeckSupport.Unsupported(["Ragavan, Nimble Pilferer", "Lightning Bolt", "Mountain", "Fertile Ground",
             "Ragavan, Nimble Pilferer", "No Such Card"]);
 
         refused.Should().Equal(
+            new UnsupportedCard("Fertile Ground", "This Aura is not supported yet."),
             new UnsupportedCard("No Such Card", "This card is not in the card data."),
-            new UnsupportedCard("Ragavan, Nimble Pilferer", "Dash is not supported yet."),
-            new UnsupportedCard("Utopia Sprawl", "This Aura is not supported yet."));
+            new UnsupportedCard("Ragavan, Nimble Pilferer", "Dash is not supported yet."));
         DeckSupport.Unsupported(["Lightning Bolt", "Mountain"]).Should().BeEmpty();
         DeckSupport.Unsupported(["Mountain", "Ragavan, Nimble Pilferer"]).Should().ContainSingle("a second ask gives the same verdict")
             .Which.Why.Should().Be("Dash is not supported yet.");

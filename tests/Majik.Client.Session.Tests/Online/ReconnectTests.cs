@@ -72,9 +72,7 @@ public sealed class ReconnectTests
     [Fact]
     public async Task DeclarationReview_SurvivesGrace_AndAResentAnswerIsAppliedOnce()
     {
-        await using var host = GameHost.Start(
-            new GameHostOptions([new SeatOptions("Alice", "Burn"), new SeatOptions("Bob", "Burn")],
-                5584, FirstSeat: Seat.Bob, MaxTurns: 2), DeclarationReviewPosition.Hooks(Seat.Bob));
+        await using var host = StartDeclarationReviewHost();
         var time = new FakeTimeProvider();
         var grace = TimeSpan.FromSeconds(90);
         await using var rig = new Rig(host, time, grace);
@@ -105,9 +103,49 @@ public sealed class ReconnectTests
         (await answer).Accepted.Should().BeTrue();
         deliveries.Should().Be(2);
         rig.Resumes.Should().Be(2);
+        await DeclarationReviewTests.NextPrompt(rig.Guest);
         await rig.Guest.ConcedeAsync();
         (await alice).Events.Should().ContainSingle(e => e == "CreatureAttacksEvent|Juggernaut");
     }
+
+    [Fact]
+    public async Task DeclarationReview_GraceExpiryConcedesWithoutApplyingTheQueuedAnswer()
+    {
+        await using var host = StartDeclarationReviewHost();
+        var time = new FakeTimeProvider();
+        var grace = TimeSpan.FromSeconds(90);
+        await using var rig = new Rig(host, time, grace);
+        var alice = TwoSeatGame.PlaySeatAsync(host.SessionFor(Seat.Alice), new SimplePromptAnswerer(AnswerPolicy.Passive));
+        var (prompt, defender) = await DeclarationReviewTests.ReachReview(rig.Guest);
+
+        rig.Reachable = false;
+        rig.Current.CutNow();
+        await Eventually.True(() => rig.Forwarder.State == ConnectionState.Reconnecting && rig.Guest.State == ConnectionState.Reconnecting);
+        rig.Forwarder.GraceEndsAt.Should().Be(time.GetUtcNow() + grace);
+        var deliveries = 0;
+        rig.Forwarder.AfterApply = () =>
+        {
+            Interlocked.Increment(ref deliveries);
+            return Task.CompletedTask;
+        };
+        var queued = rig.Guest.SubmitAsync(new AttackPlan(prompt, defender).Command());
+        queued.IsCompleted.Should().BeFalse();
+        time.Advance(grace);
+
+        var log = await alice;
+        log.Ended!.Outcome.Should().Be(GameOutcome.Won);
+        rig.Forwarder.EndText.Should().Be("Bob did not come back in time.");
+        await Eventually.True(() => { time.Advance(TimeSpan.FromSeconds(1)); return queued.IsCompleted; });
+        (await queued).Accepted.Should().BeFalse();
+        rig.Resumes.Should().Be(0);
+        // Engine #5627 can publish its own fallback attack after concession.
+        // The transport must never deliver the guest's queued command.
+        Volatile.Read(ref deliveries).Should().Be(0);
+    }
+
+    private static GameHost StartDeclarationReviewHost() => GameHost.Start(
+        new GameHostOptions([new SeatOptions("Alice", "Burn"), new SeatOptions("Bob", "Burn")],
+            5584, FirstSeat: Seat.Bob, MaxTurns: 2), DeclarationReviewPosition.Hooks(Seat.Bob));
 
     [Fact]
     public async Task CutsMidGame_AndALostResult_ResumeIntoTheSameGame()

@@ -296,6 +296,7 @@ public sealed class SimplePromptAnswerer
     // must attack attacks, one that can't attack alone gets company or stays home.
     private DeclareAttackersCommand Attackers(PromptDto prompt, GameStateDto state)
     {
+        if (prompt.ProposedAttackers is { } proposal) return new DeclareAttackersCommand(proposal);
         if (Policy == AnswerPolicy.Passive && prompt.AttackOptions is not { Count: > 0 }) return new DeclareAttackersCommand([]);
         if (prompt.EligibleAttackerIds is not { } eligible)
             throw new UnanswerablePromptException(prompt, "attack prompt without EligibleAttackerIds");
@@ -315,7 +316,7 @@ public sealed class SimplePromptAnswerer
     // CR 509.1 — no blocks, unless the prompt's requirements (all creatures able to block an
     // attacker must) make that illegal: then the fewest blocks the prompt accepts.
     private static DeclareBlockersCommand Blockers(PromptDto prompt) =>
-        Prompts.CombatChecks.LegalBlock(prompt) is { } blocks
+        (prompt.ProposedBlockers ?? Prompts.CombatChecks.LegalBlock(prompt)) is { } blocks
             ? new DeclareBlockersCommand(blocks.ToList())
             : throw new UnanswerablePromptException(prompt, "no block declaration obeys the prompt's combat requirements");
 
